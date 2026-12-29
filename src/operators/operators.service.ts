@@ -10,7 +10,7 @@ export class OperatorsService {
 
   findAll(status?: Status) {
     return this.prisma.operator.findMany({
-      where: { status: 'ACTIVE' },
+      where: { status },
       orderBy: { name: 'asc' },
     });
   }

@@ -25,7 +25,6 @@ export class OperatorsController {
   }
 
   @Get()
-  @Get()
   findAll(
     @Query('status', new ParseEnumPipe(Status, { optional: true }))
     status?: Status,
