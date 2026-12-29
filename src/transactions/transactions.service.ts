@@ -7,6 +7,7 @@ import {
 import { randomBytes } from 'node:crypto';
 import { Prisma } from '../generated/prisma/client.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { CreateInvoicePaymentDto } from './dto/create-invoice-payment.dto.js';
 import { CreatePackagePurchaseDto } from './dto/create-package-purchase.dto.js';
 import { CreateRechargeDto } from './dto/create-recharge.dto.js';
 
@@ -24,6 +25,7 @@ const TRANSACTION_SELECT = {
   service: { select: { id: true, name: true } },
   operator: { select: { id: true, name: true } },
   package: { select: { id: true, name: true, validityDays: true } },
+  invoice: { select: { id: true, code: true, period: true } },
 } satisfies Prisma.TransactionSelect;
 
 @Injectable()
@@ -71,7 +73,6 @@ export class TransactionsService {
   }
 
   async purchasePackage(idempotencyKey: string, dto: CreatePackagePurchaseDto) {
-    // 1. ¿Ya se procesó este intento?
     const previous = await this.findByKey(idempotencyKey);
     if (previous) {
       const sameData =
@@ -84,7 +85,6 @@ export class TransactionsService {
       return previous;
     }
 
-    // 2. El paquete debe existir y estar activo, igual que su operador.
     const pkg = await this.prisma.package.findUnique({
       where: { id: dto.packageId },
     });
@@ -94,22 +94,75 @@ export class TransactionsService {
     }
     await this.ensureActiveOperator(pkg.operatorId);
 
-    // 3. Servicio y cliente
     const service = await this.findActiveService('PACKAGE');
     const customer = await this.findOrCreateCustomer(dto.phone);
 
-    // 4. Registra y procesa
     return this.process({
       idempotencyKey,
       reference: this.createReference(),
       transactionType: 'PACKAGE',
-      amount: pkg.price, // el precio sale de la base, no del navegador
+      amount: pkg.price,
       phone: dto.phone,
       customerId: customer.id,
       serviceId: service.id,
       operatorId: pkg.operatorId,
       packageId: pkg.id,
     });
+  }
+
+  async payInvoice(idempotencyKey: string, dto: CreateInvoicePaymentDto) {
+    const previous = await this.findByKey(idempotencyKey);
+    if (previous) {
+      if (previous.invoice?.id !== dto.invoiceId) {
+        throw new ConflictException(
+          'Esa clave ya se usó con otros datos. Genera una nueva',
+        );
+      }
+      return previous;
+    }
+
+    const invoice = await this.prisma.invoice.findUnique({
+      where: { id: dto.invoiceId },
+      include: { service: true },
+    });
+    if (!invoice) throw new NotFoundException('La factura no existe');
+    if (invoice.service.status !== 'ACTIVE') {
+      throw new ConflictException('El servicio no está disponible');
+    }
+
+    const status = this.simulatePayment(invoice.code);
+
+    try {
+      return await this.prisma.$transaction(async (tx) => {
+        if (status === 'EXITOSA') {
+          const { count } = await tx.invoice.updateMany({
+            where: { id: invoice.id, status: 'PENDING' },
+            data: { status: 'PAID' },
+          });
+          if (count === 0) {
+            throw new ConflictException('La factura ya fue pagada');
+          }
+        }
+
+        return tx.transaction.create({
+          data: {
+            idempotencyKey,
+            reference: this.createReference(),
+            transactionType: 'INVOICE',
+            amount: invoice.amount,
+            status,
+            customerId: invoice.customerId,
+            serviceId: invoice.serviceId,
+            invoiceId: invoice.id,
+          },
+          select: TRANSACTION_SELECT,
+        });
+      });
+    } catch (error) {
+      const repeated = await this.findByKey(idempotencyKey);
+      if (repeated) return repeated;
+      throw error;
+    }
   }
 
   private async process(data: Prisma.TransactionUncheckedCreateInput) {
