@@ -2,10 +2,11 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { InvoicesModule } from './invoices/invoices.module.js';
 import { OperatorsModule } from './operators/operators.module.js';
+import { PackagesModule } from './packages/packages.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ServicesModule } from './services/services.module.js';
-import { PackagesModule } from './packages/packages.module.js';
 
 @Module({
   imports: [
@@ -14,6 +15,7 @@ import { PackagesModule } from './packages/packages.module.js';
     OperatorsModule,
     ServicesModule,
     PackagesModule,
+    InvoicesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
