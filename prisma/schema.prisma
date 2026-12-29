@@ -5,9 +5,134 @@
 
 generator client {
   provider = "prisma-client"
-  output   = "../generated/prisma"
+  output   = "../src/generated/prisma"
 }
 
 datasource db {
   provider = "postgresql"
+}
+
+enum Status {
+  ACTIVE
+  INACTIVE
+}
+
+enum OperationType {
+  RECHARGE
+  PACKAGE
+  INVOICE
+}
+
+enum TransactionStatus {
+  PENDIENTE
+  EXITOSA
+  FALLIDA
+}
+
+enum InvoiceStatus {
+  PENDING
+  PAID
+}
+
+model Operator {
+  id           Int           @id @default(autoincrement())
+  name         String        @unique @db.VarChar(80)
+  code         String        @unique @db.VarChar(20)
+  status       Status        @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  packages     Package[]
+  transactions Transaction[]
+
+  @@map("operators")
+}
+
+model Service {
+  id           Int           @id @default(autoincrement())
+  name         String        @unique @db.VarChar(80)
+  description  String?       @db.VarChar(255)
+  type         OperationType
+  status       Status        @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  invoices     Invoice[]
+  transactions Transaction[]
+
+  @@map("services")
+}
+
+model Package {
+  id           Int           @id @default(autoincrement())
+  operatorId   Int           @map("operator_id")
+  name         String        @db.VarChar(80)
+  price        Decimal       @db.Decimal(10, 2)
+  validityDays Int           @map("validity_days")
+  status       Status        @default(ACTIVE)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  operator     Operator      @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  transactions Transaction[]
+
+  // Un operador no puede tener dos paquetes con el mismo nombre.
+  @@unique([operatorId, name])
+  @@map("packages")
+}
+
+model Customer {
+  id             Int           @id @default(autoincrement())
+  name           String?       @db.VarChar(120)
+  documentNumber String?       @unique @map("document_number") @db.VarChar(20)
+  phone          String       @unique @db.VarChar(15)
+  createdAt      DateTime      @default(now()) @map("created_at")
+  updatedAt      DateTime      @updatedAt @map("updated_at")
+  invoices       Invoice[]
+  transactions   Transaction[]
+
+  @@map("customers")
+}
+
+model Invoice {
+  id           Int           @id @default(autoincrement())
+  serviceId    Int           @map("service_id")
+  customerId   Int           @map("customer_id")
+  code         String        @db.VarChar(30)
+  period       String        @db.VarChar(7)
+  amount       Decimal       @db.Decimal(10, 2)
+  status       InvoiceStatus @default(PENDING)
+  createdAt    DateTime      @default(now()) @map("created_at")
+  updatedAt    DateTime      @updatedAt @map("updated_at")
+  service      Service       @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  customer     Customer      @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  transactions Transaction[]
+
+  @@unique([serviceId, code, period])
+  @@index([code])
+  @@map("invoices")
+}
+
+model Transaction {
+  id              Int               @id @default(autoincrement())
+  reference       String            @unique @db.VarChar(40)
+  idempotencyKey  String            @unique @map("idempotency_key") @db.VarChar(64)
+  transactionType OperationType     @map("transaction_type")
+  amount          Decimal           @db.Decimal(10, 2)
+  status          TransactionStatus @default(PENDIENTE)
+  phone           String?           @db.VarChar(15)
+  customerId      Int               @map("customer_id")
+  serviceId       Int               @map("service_id")
+  operatorId      Int?              @map("operator_id")
+  packageId       Int?              @map("package_id")
+  invoiceId       Int?              @map("invoice_id")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+  customer        Customer          @relation(fields: [customerId], references: [id], onDelete: Restrict)
+  service         Service           @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  operator        Operator?         @relation(fields: [operatorId], references: [id], onDelete: Restrict)
+  package         Package?          @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  invoice         Invoice?          @relation(fields: [invoiceId], references: [id], onDelete: Restrict)
+
+  @@index([status, createdAt])
+  @@index([transactionType, createdAt])
+  @@index([customerId])
+  @@map("transactions")
 }
