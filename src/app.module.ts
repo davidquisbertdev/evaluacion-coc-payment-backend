@@ -5,6 +5,7 @@ import { AppService } from './app.service.js';
 import { OperatorsModule } from './operators/operators.module.js';
 import { PrismaModule } from './prisma/prisma.module.js';
 import { ServicesModule } from './services/services.module.js';
+import { PackagesModule } from './packages/packages.module.js';
 
 @Module({
   imports: [
@@ -12,6 +13,7 @@ import { ServicesModule } from './services/services.module.js';
     PrismaModule,
     OperatorsModule,
     ServicesModule,
+    PackagesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
