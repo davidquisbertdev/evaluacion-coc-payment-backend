@@ -1,0 +1,38 @@
+import { Body, Controller, Post } from '@nestjs/common';
+import { ApiHeader, ApiTags } from '@nestjs/swagger';
+import { IdempotencyKey } from '../common/idempotency-key.decorator.js';
+import { CreatePackagePurchaseDto } from './dto/create-package-purchase.dto.js';
+import { CreateRechargeDto } from './dto/create-recharge.dto.js';
+import { TransactionsService } from './transactions.service.js';
+
+@ApiTags('Transacciones')
+@Controller('transactions')
+export class TransactionsController {
+  constructor(private readonly transactionsService: TransactionsService) {}
+
+  @Post('recharge')
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: 'UUID que identifica el intento de pago',
+  })
+  recharge(
+    @IdempotencyKey() idempotencyKey: string,
+    @Body() dto: CreateRechargeDto,
+  ) {
+    return this.transactionsService.recharge(idempotencyKey, dto);
+  }
+
+  @Post('package')
+  @ApiHeader({
+    name: 'Idempotency-Key',
+    required: true,
+    description: 'UUID que identifica el intento de pago',
+  })
+  purchasePackage(
+    @IdempotencyKey() idempotencyKey: string,
+    @Body() dto: CreatePackagePurchaseDto,
+  ) {
+    return this.transactionsService.purchasePackage(idempotencyKey, dto);
+  }
+}
