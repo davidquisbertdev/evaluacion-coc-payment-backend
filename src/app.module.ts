@@ -3,11 +3,15 @@ import { ConfigModule } from '@nestjs/config';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { PrismaModule } from './prisma/prisma.module.js';
+import { OperatorsModule } from './operators/operators.module.js';
+import { ServicesModule } from './services/services.module.js';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
     PrismaModule,
+    OperatorsModule,
+    ServicesModule,
   ],
   controllers: [AppController],
   providers: [AppService],
