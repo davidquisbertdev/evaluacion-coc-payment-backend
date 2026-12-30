@@ -10,6 +10,7 @@ import { PrismaService } from '../prisma/prisma.service.js';
 import { CreateInvoicePaymentDto } from './dto/create-invoice-payment.dto.js';
 import { CreatePackagePurchaseDto } from './dto/create-package-purchase.dto.js';
 import { CreateRechargeDto } from './dto/create-recharge.dto.js';
+import { FindTransactionsDto } from './dto/find-transactions.dto.js';
 
 const MIN_AMOUNT = 1;
 const MAX_AMOUNT = 13200;
@@ -163,6 +164,41 @@ export class TransactionsService {
       if (repeated) return repeated;
       throw error;
     }
+  }
+
+  async findAll(query: FindTransactionsDto) {
+    const { status, type, from, to, page, limit } = query;
+    const where: Prisma.TransactionWhereInput = {
+      status,
+      transactionType: type,
+      createdAt: {
+        // -04:00 es la hora de Bolivia; la base guarda las fechas en UTC.
+        gte: from ? new Date(`${from}T00:00:00-04:00`) : undefined,
+        lte: to ? new Date(`${to}T23:59:59.999-04:00`) : undefined,
+      },
+    };
+
+    // Trae una página y cuenta el total que cumple los filtros.
+    const [data, total] = await this.prisma.$transaction([
+      this.prisma.transaction.findMany({
+        where,
+        select: TRANSACTION_SELECT,
+        orderBy: { id: 'desc' },
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.transaction.count({ where }),
+    ]);
+    return { data, total, page, limit };
+  }
+
+  async findOne(where: { id: number } | { reference: string }) {
+    const transaction = await this.prisma.transaction.findUnique({
+      where,
+      select: TRANSACTION_SELECT,
+    });
+    if (!transaction) throw new NotFoundException('La transacción no existe');
+    return transaction;
   }
 
   private async process(data: Prisma.TransactionUncheckedCreateInput) {

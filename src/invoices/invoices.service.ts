@@ -21,7 +21,14 @@ export class InvoicesService {
     });
 
     if (invoices.length === 0) {
-      throw new NotFoundException('No hay deudas pendientes para ese código');
+      const exists = await this.prisma.invoice.findFirst({
+        where: { code, serviceId },
+        select: { id: true },
+      });
+
+      if (!exists) {
+        throw new NotFoundException('No encontramos ese código de cliente');
+      }
     }
     return invoices;
   }
